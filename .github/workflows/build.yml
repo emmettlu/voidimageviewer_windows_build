@@ -1,0 +1,77 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.isa }})
+    strategy:
+      fail-fast: false
+      matrix:
+        isa: [AVX2, AVX512]
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: cmd
+    env:
+      _CL_: /arch:${{ matrix.isa }}
+
+    steps:
+      - name: Enable long paths
+        run: |
+          git config --system core.longpaths true || exit /b 1
+          reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Set up Windows SDK
+        uses: emmettlu/setup-winsdk@v2
+        with:
+          version: 10.0.19041.0
+
+      - name: Set up MSVC
+        uses: emmettlu/setup-msvc@v2
+        with:
+          version: 143
+          atlmfc: true
+
+      - name: Check out build configuration
+        uses: actions/checkout@v6
+
+      - name: Checkout target
+        uses: actions/checkout@v6
+        with:
+          repository: voidtools/voidImageViewer
+          ref: refs/tags/1.0.0.15
+          path: voidImageViewer
+
+      - name: Build
+        working-directory: voidImageViewer/vs2019
+        run: |
+          msbuild voidImageViewer.sln ^
+            /p:Platform=x64 ^
+            /p:PlatformToolset=%PlatformToolset% ^
+            /p:VCToolsVersion=%VCToolsVersion% ^
+            /p:VCToolsInstallDir=%VCToolsInstallDir% ^
+            /p:WindowsTargetPlatformVersion=%UCRTVersion% ^
+            /p:WholeProgramOptimization=true ^
+            /p:Optimization=MinSpace ^
+            /p:FunctionLevelLinking=true ^
+            /p:Configuration=Release
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          if-no-files-found: error
+          name: voidImageViewer-${{ matrix.isa }}
+          path: |
+            voidImageViewer/vs2019/x64/Release/*.exe
+            voidImageViewer/vs2019/x64/Release/*.dll
