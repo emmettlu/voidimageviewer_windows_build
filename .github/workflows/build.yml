@@ -19,7 +19,11 @@ jobs:
       run:
         shell: cmd
     env:
-      _CL_: /arch:${{ matrix.isa }}
+      _CL_: /arch:${{ matrix.isa }} /Os
+      PROJECT_REPOSITORY: voidtools/voidImageViewer
+      PROJECT_VERSION: 1.0.0.15
+      PROJECT_PATH: voidImageViewer
+      PROJECT_BIN: voidImageViewer
 
     steps:
       - name: Enable long paths
@@ -38,40 +42,45 @@ jobs:
           version: 10.0.19041.0
 
       - name: Set up MSVC
-        uses: emmettlu/setup-msvc@v2
+        uses: emmettlu/setup-msvc@v3
         with:
           version: 143
+          prefer-size: true
           atlmfc: true
 
-      - name: Check out build configuration
-        uses: actions/checkout@v6
-
-      - name: Checkout target
+      - name: Check out ${{ env.PROJECT_PATH }}
         uses: actions/checkout@v6
         with:
-          repository: voidtools/voidImageViewer
-          ref: refs/tags/1.0.0.15
-          path: voidImageViewer
+          repository: ${{ env.PROJECT_REPOSITORY }}
+          ref: refs/tags/${{ env.PROJECT_VERSION }}
+          path: ${{ env.PROJECT_PATH }}
 
       - name: Build
-        working-directory: voidImageViewer/vs2019
+        working-directory: ${{ env.PROJECT_PATH }}/vs2019
         run: |
           msbuild voidImageViewer.sln ^
             /p:Platform=x64 ^
+            /p:CLToolPath="%FILTERED_TOOLS%\x64" ^
             /p:PlatformToolset=%PlatformToolset% ^
             /p:VCToolsVersion=%VCToolsVersion% ^
             /p:VCToolsInstallDir=%VCToolsInstallDir% ^
             /p:WindowsTargetPlatformVersion=%UCRTVersion% ^
             /p:WholeProgramOptimization=true ^
-            /p:Optimization=MinSpace ^
+            /p:FavorSizeOrSpeed=Size ^
             /p:FunctionLevelLinking=true ^
             /p:Configuration=Release
 
+      - name: Verify binaries
+        uses: emmettlu/setup-msvc/verify@v3
+        with:
+          files: |
+            ${{ env.PROJECT_PATH }}/vs2019/x64/Release/*.exe
+
       - name: Upload artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           if-no-files-found: error
-          name: voidImageViewer-${{ matrix.isa }}
+          name: ${{ env.PROJECT_BIN }}_${{ runner.os }}-${{ matrix.isa }}
           path: |
-            voidImageViewer/vs2019/x64/Release/*.exe
-            voidImageViewer/vs2019/x64/Release/*.dll
+            ${{ env.PROJECT_PATH }}/vs2019/x64/Release/*.exe
+            ${{ env.PROJECT_PATH }}/vs2019/x64/Release/*.dll
